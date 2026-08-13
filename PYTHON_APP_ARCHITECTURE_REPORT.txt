@@ -1,0 +1,659 @@
+InsightIQ Python App Architecture and Status Report
+Generated: 2026-08-12
+
+Scope
+-----
+This report covers only the Python Streamlit analytics app:
+
+S:\all projext\python sales project\insightiq-python
+
+Spring Boot backend is frozen. Backend access is allowed only for existing REST API reference and runtime data refresh. Python development must not modify Spring Boot code, backend tests, database schema, database data, or API contracts.
+
+Final Architecture
+------------------
+Spring Boot REST API
+-> JSON / ApiResponse
+-> Python API client
+-> Pandas DataFrame / Python structures
+-> analysis modules
+-> Plotly figures
+-> Streamlit pages
+
+Python never connects directly to MySQL and never executes SQL.
+
+Technology Stack
+----------------
+- Python 3.14.6 in current environment
+- Streamlit
+- Pandas
+- Plotly
+- Requests
+- python-dotenv
+- Pytest
+
+Runtime Validation Summary
+--------------------------
+- Python tests: python -m pytest
+- Result: 21 passed, 1 warning
+- Spring Boot health endpoint: http://localhost:8080/Health/ok responded OK
+- Streamlit startup check: HTTP 200 on validation port
+- Sales Analytics page runtime check: passed
+- Year selector runtime check: passed
+- Real API to DataFrame flow: passed
+- Plotly figure creation: passed
+- Direct SQL/MySQL scan in Python code: clean
+- Database modified: no
+- Spring Boot modified during validation: no
+
+Known Environment Warnings
+--------------------------
+- Pytest cache warning caused by .pytest_cache access/path issue.
+- Streamlit test runner may print ScriptRunContext warning in bare test mode.
+- Python temp cleanup may print PermissionError after successful checks.
+
+These warnings are environment/tooling noise and were not app crashes.
+
+Backend Freeze Rule
+-------------------
+Spring Boot backend is frozen.
+
+Allowed:
+- Call existing REST APIs from Python.
+- Read existing API contract only when needed for Python integration.
+- Refresh/read backend API data at runtime.
+
+Not allowed:
+- Do not edit controllers.
+- Do not edit services.
+- Do not edit repositories.
+- Do not edit entities.
+- Do not edit DTOs.
+- Do not edit application configuration.
+- Do not edit backend tests.
+- Do not create backend APIs.
+- Do not modify MySQL/database data.
+
+If a Python feature needs missing backend capability, mark it as TODO/unavailable in Python and continue with supported APIs only.
+
+Existing REST APIs Used By Python
+---------------------------------
+Health:
+- GET /Health/ok
+
+Car sales aggregate APIs:
+- GET /api/car-sales/yearly-count
+- GET /api/car-sales/monthly-sales?year={year}
+- GET /api/car-sales/state-count
+- GET /api/car-sales/city-count
+- GET /api/car-sales/brand-count
+- GET /api/car-sales/model-count
+- GET /api/car-sales/fuel-type-count
+- GET /api/car-sales/payment-mode-count
+- GET /api/car-sales/average-price
+- GET /api/car-sales/total-sales
+
+AI endpoint:
+- POST /api/ai/ask
+
+Python must call these through the centralized API layer, not directly from pages.
+
+Project Folder Structure
+------------------------
+insightiq-python/
+- app.py
+- README.md
+- requirements.txt
+- .env.example
+- ai/
+- analysis/
+- api/
+- components/
+- config/
+- pages/
+- tests/
+- utils/
+- visualization/
+
+Main Application Entry
+----------------------
+File: app.py
+
+Purpose:
+- Configures Streamlit page.
+- Loads settings.
+- Defines sidebar navigation.
+- Routes page names to page render functions.
+
+Functions:
+- main()
+
+Pages:
+- Backend Connection
+- Sales Analytics
+- Vehicle Analytics
+- Location Analytics
+- Payment Analytics
+- Customer Insights
+- AI Analyst
+- Reports & Insights
+- Data Explorer
+- Settings
+
+Configuration Layer
+-------------------
+File: config/settings.py
+
+Purpose:
+- Loads environment configuration.
+- Keeps backend URL and timeout configurable.
+- Prevents hardcoded backend URL usage in page code.
+
+Classes:
+- Settings
+
+Functions:
+- _read_timeout(raw_value)
+- get_settings()
+
+Environment variables:
+- SPRING_BOOT_BASE_URL, default http://localhost:8080
+- API_TIMEOUT_SECONDS, default 8
+
+API Layer
+---------
+Rule:
+Pages should not use requests directly. All Spring Boot communication belongs in api/ and utils/cache.py.
+
+File: api/client.py
+
+Purpose:
+- Central HTTP communication.
+- Error handling.
+- JSON parsing.
+- ApiResponse wrapper validation.
+- Plain text endpoint support.
+
+Classes:
+- ApiClientError
+- BackendUnavailableError
+- ApiHttpError
+- InvalidJsonError
+- InvalidApiResponseError
+- ApiResponse
+- HttpClient
+
+Functions:
+- parse_api_response(payload)
+
+HttpClient methods:
+- __init__(base_url, timeout_seconds)
+- get(path, params=None)
+- post_text(path, body)
+- get_api_response(path, params=None)
+- get_api_data(path, params=None)
+- get_text(path)
+- _request(...)
+- _extract_error_message(response)
+
+File: api/car_sales_api.py
+
+Purpose:
+- Domain-specific wrapper around existing Spring Boot car-sales endpoints.
+- Keeps endpoint paths out of Streamlit page code.
+
+Class:
+- CarSalesApi
+
+Methods:
+- get_yearly_sales_response()
+- get_yearly_sales()
+- get_state_sales()
+- get_average_price()
+- get_brand_sales()
+- get_fuel_sales()
+- get_payment_sales()
+- get_model_sales()
+- get_monthly_sales(year)
+- get_city_sales()
+- get_total_sales()
+- check_health()
+
+Analysis Layer
+--------------
+Purpose:
+- Convert API data into clean DataFrames.
+- Validate payload fields.
+- Calculate deterministic totals, rankings, shares, summaries, and KPIs.
+- Keep business calculations out of Streamlit pages.
+
+File: analysis/sales.py
+
+Functions:
+- yearly_sales_to_dataframe(data)
+- monthly_sales_to_dataframe(data)
+- summarize_yearly_sales(frame)
+- summarize_monthly_sales(frame)
+- parse_total_sales(data)
+- add_count_share(frame)
+
+Used for:
+- Sales Analytics page.
+- Yearly trend.
+- Monthly trend.
+- KPI calculations.
+- Latest year comparison.
+
+File: analysis/vehicle.py
+
+Functions:
+- count_rows_to_dataframe(data, label_field)
+- ranking_summary(frame, label_field)
+- parse_average_price(data)
+
+Used for:
+- Brand/model/fuel count transformations.
+- Ranking summaries.
+- Average price KPI parsing.
+
+File: analysis/payment.py
+
+Functions:
+- payment_count_to_dataframe(data)
+
+Used for:
+- Payment mode counts and share calculations.
+
+File: analysis/insights.py
+
+Functions:
+- top_count_finding(frame, label_field, value_name)
+
+Used for:
+- Simple deterministic insight text from count rankings.
+
+File: analysis/location.py
+
+Status:
+- Currently present as a placeholder/module for future location analysis expansion.
+
+Visualization Layer
+-------------------
+Purpose:
+- Own Plotly figure creation.
+- Keep chart styling reusable.
+- Avoid chart-building logic inside page modules.
+
+File: visualization/common.py
+
+Functions:
+- apply_standard_layout(fig, title)
+
+Shared style constants:
+- PRIMARY_COLOR
+- ACCENT_COLOR
+- SECONDARY_COLOR
+- COLOR_SEQUENCE
+
+File: visualization/sales.py
+
+Functions:
+- yearly_sales_bar(frame)
+- monthly_sales_line(frame, title)
+- count_comparison_bar(frame, x_field, title)
+
+File: visualization/vehicle.py
+
+Functions:
+- horizontal_count_bar(frame, label_field, title)
+
+File: visualization/payment.py
+
+Functions:
+- payment_share_donut(frame)
+- distribution_donut(frame, label_field, title)
+
+File: visualization/location.py
+
+Status:
+- Currently present for future location chart expansion.
+
+Component Layer
+---------------
+Purpose:
+- Reusable Streamlit UI building blocks.
+- Prevent duplicated UI code across pages.
+
+File: components/metrics.py
+
+Functions:
+- metric_row(items)
+
+File: components/charts.py
+
+Functions:
+- render_chart(fig)
+
+File: components/tables.py
+
+Functions:
+- render_dataframe(frame)
+
+File: components/states.py
+
+Functions:
+- render_backend_error(error)
+- render_empty_state(title, message)
+- render_planned_state(title, message)
+- handle_api_error(error)
+
+File: components/filters.py
+
+Functions:
+- year_selector(years, default_year=None)
+
+File: components/chat.py
+
+Functions:
+- render_ai_foundation_note()
+
+Cache Layer
+-----------
+File: utils/cache.py
+
+Purpose:
+- Central Streamlit caching for API clients and read-only backend API data.
+- Prevent repeated REST calls on every rerun when not needed.
+- Provide explicit cache clear for refresh buttons.
+
+Functions:
+- get_http_client(base_url, timeout_seconds)
+- get_car_sales_api(base_url, timeout_seconds)
+- load_yearly_sales_response(base_url, timeout_seconds)
+- load_monthly_sales(base_url, timeout_seconds, year)
+- load_total_sales(base_url, timeout_seconds)
+- load_average_price(base_url, timeout_seconds)
+- clear_backend_cache()
+- car_sales_api_from_settings(settings)
+
+Cache behavior:
+- API client objects use st.cache_resource.
+- API data uses st.cache_data(ttl=60).
+- Refresh buttons call clear_backend_cache().
+
+Utility Layer
+-------------
+File: utils/dataframe.py
+
+Functions:
+- to_dataframe(data, required_columns)
+- validate_required_columns(frame, required_columns)
+- normalize_numeric_columns(frame, columns, integer=False)
+- normalize_date_columns(frame, columns)
+
+File: utils/formatting.py
+
+Functions:
+- format_count(value)
+- format_currency_inr(value)
+
+File: utils/validation.py
+
+Class:
+- DataValidationError
+
+Functions:
+- require_list_of_dicts(data, required_keys)
+- require_object(data, required_keys)
+
+AI Layer
+--------
+Rule:
+AI is optional and not required for normal analytics pages.
+
+File: ai/client.py
+
+Purpose:
+- Calls existing Spring Boot /api/ai/ask endpoint.
+- Does not call Ollama directly.
+- Does not execute SQL.
+
+Class:
+- AIClient
+
+Methods:
+- __init__(http_client)
+- ask(question)
+
+File: ai/analyst.py
+
+Purpose:
+- Service wrapper for AI Q&A through backend.
+
+Class:
+- AnalystService
+
+Methods:
+- __init__(ai_client)
+- ask_backend_ai(question)
+
+Page Layer
+----------
+Purpose:
+- Pages orchestrate user workflow.
+- Pages should load only needed data, call analysis functions, call visualization functions, and render UI.
+- Pages should not contain direct SQL or direct requests calls.
+
+File: pages/overview.py
+
+Functions:
+- render(settings)
+
+Purpose:
+- Backend connection/status screen.
+- Verifies real backend connection and yearly API response.
+
+File: pages/sales_analytics.py
+
+Functions:
+- render(settings)
+- _month_metric(month, count)
+- _comparison_frame(summary)
+
+Purpose:
+- Real Sales Analytics page powered by existing aggregate APIs.
+- Loads yearly data, total sales, average price, and selected-year monthly data.
+- Shows KPIs, yearly chart, monthly chart, comparison chart, and data preview.
+
+APIs used:
+- /api/car-sales/yearly-count
+- /api/car-sales/monthly-sales
+- /api/car-sales/total-sales
+- /api/car-sales/average-price
+
+Runtime verified:
+- Real yearly data displayed.
+- Real monthly data displayed.
+- KPI values use real API data.
+- Year selector works.
+- Error state does not crash.
+
+File: pages/vehicle_analytics.py
+
+Functions:
+- render()
+
+Current role:
+- Vehicle page shell/planned state or future extension target.
+- Should use existing brand/model/fuel/average-price APIs only.
+
+File: pages/location_analytics.py
+
+Functions:
+- render()
+
+Current role:
+- Location page shell/planned state or future extension target.
+- Should use existing state/city count APIs only.
+
+File: pages/payment_analytics.py
+
+Functions:
+- render()
+
+Current role:
+- Payment analytics page shell/planned state or extension target.
+- Should use existing payment-mode count API only.
+
+File: pages/customer_insights.py
+
+Functions:
+- render()
+
+Current role:
+- Planned/unavailable state unless future privacy-safe customer aggregate APIs exist.
+- Must not use raw phone/email data.
+
+File: pages/ai_analyst.py
+
+Functions:
+- render()
+
+Current role:
+- Optional AI question/insight page.
+- Should call only Spring Boot /api/ai/ask after user action.
+
+File: pages/reports.py
+
+Functions:
+- render()
+
+Current role:
+- Future reports and insights page.
+- Must use real existing API data only.
+
+File: pages/data_explorer.py
+
+Functions:
+- render()
+
+Current role:
+- Planned/unavailable until a record-level REST API exists.
+- Must not connect to MySQL directly.
+
+File: pages/settings.py
+
+Functions:
+- render(settings)
+
+Current role:
+- Shows app/backend configuration.
+
+Testing
+-------
+File: tests/test_api_client.py
+
+Tests:
+- test_parse_api_response_extracts_verified_fields
+- test_parse_api_response_detects_empty_successful_dataset
+- test_parse_api_response_rejects_missing_fields
+- test_parse_api_response_rejects_non_object
+- test_failed_response_can_be_raised_by_client_logic
+- test_car_sales_api_methods_use_verified_backend_contracts
+- test_http_client_raises_api_error_for_failed_api_response
+
+File: tests/test_dataframe.py
+
+Tests:
+- test_validate_required_columns_rejects_missing_column
+- test_normalize_numeric_columns_preserves_numeric_type
+- test_normalize_date_columns_rejects_invalid_date
+
+File: tests/test_sales_analysis.py
+
+Tests:
+- test_yearly_sales_to_dataframe_sorts_and_types
+- test_yearly_sales_empty_dataset_has_expected_columns
+- test_yearly_sales_summary
+- test_yearly_sales_rejects_missing_fields
+- test_yearly_sales_rejects_invalid_numeric_values
+- test_monthly_sales_summary_identifies_peak_and_lowest_months
+- test_parse_total_sales_uses_backend_field_name
+- test_add_count_share_calculates_percentages_without_string_conversion
+
+File: tests/test_settings.py
+
+Tests:
+- test_default_timeout_when_missing
+- test_timeout_must_be_positive
+- test_timeout_accepts_number
+
+Current Functionality Status
+----------------------------
+Working:
+- Environment-based backend URL and timeout.
+- Central API client.
+- ApiResponse validation.
+- Backend health check.
+- Yearly sales REST loading.
+- Monthly sales REST loading.
+- Total sales REST loading.
+- Average price REST loading.
+- Pandas conversion and validation.
+- Sales Analytics KPIs.
+- Sales Analytics charts.
+- Year selector.
+- Controlled backend error state.
+- Unit tests.
+
+Partially built / planned:
+- Vehicle Analytics page.
+- Location Analytics page.
+- Payment Analytics page.
+- AI Analyst full product UI.
+- Reports & Insights page.
+- Data Explorer.
+- Customer Insights.
+
+Unavailable until future REST APIs exist:
+- Record-level data explorer.
+- Price distribution by brand/model/state.
+- Mileage distribution.
+- Engine vs price analytics.
+- Revenue by brand/state/month/year.
+- Customer segmentation.
+- Warranty analysis.
+- Advanced multi-filter dashboard.
+
+Important Architecture Decisions
+--------------------------------
+1. Python is a dashboard/analytics layer, not a backend replacement.
+2. Spring Boot remains the only database access layer.
+3. Python calls REST APIs only.
+4. Pages do not call requests directly.
+5. API parsing is centralized.
+6. DataFrame validation is explicit.
+7. AI/Ollama is optional.
+8. No fake/mock runtime data should be used for validation.
+9. Missing backend capability is marked unavailable/TODO.
+10. Backend code is frozen and must not be changed during Python development.
+
+Recommended Next Phase
+----------------------
+Continue Python-only dashboard development in small phases:
+
+1. Reconcile and approve current Sales Analytics implementation.
+2. Build Vehicle Analytics using only existing brand/model/fuel/average-price APIs.
+3. Build Location Analytics using only state/city APIs.
+4. Build Payment Analytics using only payment-mode API.
+5. Keep Customer Insights and Data Explorer unavailable/TODO until matching REST APIs exist.
+6. Add AI Analyst only as optional workflow using /api/ai/ask.
+7. Run validation after each phase:
+   - python -m pytest
+   - Streamlit startup check
+   - real API runtime check
+   - no SQL/MySQL scan
+   - confirm no Spring Boot modifications
+
+Final Note
+----------
+Spring Boot backend API access is allowed only for API refresh/reference and runtime data consumption. Python app development must never modify backend code or database state.
