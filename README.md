@@ -286,7 +286,7 @@ pytest
 
 ## 🔧 Configuration
 
-| Variable | Default | Purpose |
+| Variable | Default | 
 |---|---|---|
 | `SPRING_BOOT_BASE_URL` | `http://localhost:8080` | Base URL of the backend; validated as a proper `http(s)` URL |
 | `API_TIMEOUT_SECONDS` | `8` | Timeout for standard data endpoints |
