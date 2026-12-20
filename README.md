@@ -301,6 +301,7 @@ pytest
 - [ ] Implement **Data Explorer** (record-level ad-hoc querying)
 - [ ] Structured AI responses (charts driven by AI answers, not just text)
 - [ ] CI workflow to run `pytest` on every push
+- [ ] agent tools with spring backend future well be update 
 
 ---
 
